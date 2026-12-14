@@ -1,0 +1,2086 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f4f5f7">
+<title>텍스트 에디터</title>
+<style>
+  :root{
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Droid Sans Mono", "Courier New", monospace;
+    --bg:#ffffff; --fg:#14161a; --muted:#6b7280;
+    --bar:#f4f5f7; --line:#e3e6ea;
+    --editor-bg:#ffffff; --gutter-bg:#fafbfc; --gutter-fg:#a3aab4; --gutter-cur:#1d4ed8;
+    --btn-bg:#ffffff; --btn-bd:#d7dbe1;
+    --accent:#2563eb; --accent-fg:#ffffff;
+    --curline:rgba(37,99,235,.07);
+  }
+  body.dark{
+    --bg:#0f1115; --fg:#e7e9ee; --muted:#98a1b0;
+    --bar:#15181d; --line:#262b33;
+    --editor-bg:#0f1115; --gutter-bg:#12151a; --gutter-fg:#59616e; --gutter-cur:#8ab4ff;
+    --btn-bg:#1b1f26; --btn-bd:#2c323b;
+    --accent:#3b82f6; --accent-fg:#ffffff;
+    --curline:rgba(59,130,246,.14);
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;}
+  body{
+    background:var(--bar); color:var(--fg);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Noto Sans KR","Malgun Gothic",sans-serif;
+    overflow:hidden; -webkit-text-size-adjust:100%; overscroll-behavior:none;
+  }
+  #app{
+    position:fixed; left:0; right:0; top:var(--app-top,0px); height:var(--app-h,100%);
+    display:flex; flex-direction:column; background:var(--bg);
+  }
+
+  /* ---------- top toolbar : 딱 1줄, 44px ---------- */
+  #toolbar{
+    position:relative; z-index:66;
+    flex:0 0 auto; display:flex; flex-wrap:nowrap; align-items:center; gap:4px;
+    height:44px; min-height:44px; max-height:44px;
+    padding:0 6px; background:var(--bar); border-bottom:1px solid var(--line);
+    overflow:hidden;
+  }
+  button{
+    font:inherit; font-size:12.5px; line-height:1; color:var(--fg); background:var(--btn-bg);
+    border:1px solid var(--btn-bd); border-radius:9px; padding:0 10px; min-height:38px;
+    white-space:nowrap; flex:0 0 auto; cursor:pointer;
+    touch-action:manipulation; -webkit-tap-highlight-color:transparent;
+  }
+  button:active,button.on{background:var(--accent); color:var(--accent-fg); border-color:var(--accent);}
+  #toolbar button{
+    flex:0 0 auto; display:inline-flex; align-items:center; gap:3px;
+    height:32px; min-height:32px; padding:0 8px; font-size:12.5px; border-radius:8px;
+  }
+  #toolbar button .car{font-size:9px; opacity:.5; transform:translateY(1px);}
+  #toolbar button[aria-expanded="true"]{border-color:var(--accent); color:var(--accent);}
+  #filenameLabel{
+    flex:1 1 auto; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+    font-size:11.5px; color:var(--muted); text-align:right; padding-left:2px;
+    line-height:1; user-select:none; -webkit-user-select:none;
+  }
+  #filename{
+    position:absolute; width:1px; height:1px; opacity:0; pointer-events:none;
+    border:0; padding:0; margin:0; left:-9999px;
+  }
+  #filename:focus,#findInput:focus,#replaceInput:focus{outline:2px solid var(--accent); outline-offset:-1px;}
+
+  /* ---------- dropdown menus ---------- */
+  .menu{
+    position:fixed; z-index:70; left:0; top:0;
+    display:flex; flex-direction:column; gap:2px;
+    min-width:188px; max-width:calc(100vw - 12px);
+    max-height:calc(100vh - 60px); overflow-y:auto; overscroll-behavior:contain;
+    padding:5px; background:var(--editor-bg); color:var(--fg);
+    border:1px solid var(--line); border-radius:12px;
+    box-shadow:0 12px 34px rgba(8,12,20,.22), 0 2px 6px rgba(8,12,20,.10);
+    -webkit-overflow-scrolling:touch;
+  }
+  .menu[hidden]{display:none;}
+  .menu .mtitle{
+    font-size:10.5px; letter-spacing:.04em; color:var(--muted); padding:3px 9px 2px;
+    text-transform:none; flex:0 0 auto;
+  }
+  .menu button{
+    flex:0 0 auto; display:flex; align-items:center; gap:7px; width:100%;
+    height:40px; min-height:40px; padding:0 9px;
+    text-align:left; border:0; background:transparent; border-radius:8px; font-size:13px;
+  }
+  .menu button:active{background:var(--accent); color:var(--accent-fg); border-color:var(--accent);}
+  .menu button .lb{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .menu button .k{
+    flex:0 0 auto; font-size:10.5px; color:var(--muted); font-variant-numeric:tabular-nums;
+    letter-spacing:.02em;
+  }
+  .menu button.on .k{color:var(--accent-fg); opacity:.85;}
+  .menu button .tick{flex:0 0 auto; width:12px; font-size:11px; color:var(--accent); opacity:0;}
+  .menu button[aria-checked="true"] .tick{opacity:1;}
+  #mShiftSel[aria-checked="true"] .lb{color:var(--accent); font-weight:600;}
+  .menu .sep{flex:0 0 auto; height:1px; background:var(--line); margin:3px 6px;}
+  #menuBackdrop{position:fixed; inset:0; z-index:65; background:rgba(10,14,20,.05);}
+  #menuBackdrop[hidden]{display:none;}
+
+  /* ---------- 줄 번호 이동 대화상자 ---------- */
+  #gotoDlg{
+    position:fixed; inset:0; z-index:90; display:flex; align-items:center; justify-content:center;
+    padding:16px; background:rgba(10,14,20,.35);
+  }
+  #gotoDlg[hidden]{display:none;}
+  #gotoBox{
+    width:100%; max-width:300px; background:var(--editor-bg); color:var(--fg);
+    border:1px solid var(--line); border-radius:14px; padding:14px;
+    box-shadow:0 18px 44px rgba(8,12,20,.30);
+  }
+  #gotoBox .t{font-size:13px; font-weight:600; margin:0 0 10px;}
+  #gotoInput{
+    width:100%; height:42px; font:inherit; font-size:16px; padding:0 10px;
+    border:1px solid var(--btn-bd); border-radius:9px; background:var(--bg); color:var(--fg);
+  }
+  #gotoInput:focus{outline:2px solid var(--accent); outline-offset:-1px;}
+  #gotoBox .row{display:flex; gap:8px; margin-top:12px;}
+  #gotoBox .row button{flex:1 1 0; height:40px; min-height:40px; font-size:13px;}
+  #gotoBox .row button.primary{background:var(--accent); color:var(--accent-fg); border-color:var(--accent);}
+
+  /* ---------- find / replace bar ---------- */
+  #findbar{
+    flex:0 0 auto; display:flex; flex-direction:column; gap:4px; padding:5px 6px;
+    background:var(--bar); border-bottom:1px solid var(--line);
+  }
+  #findbar[hidden]{display:none;}
+  .tbrow{display:flex; align-items:center; gap:4px; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;}
+  .tbrow::-webkit-scrollbar{display:none;}
+  #findbar button{height:34px; min-height:34px; padding:0 10px; border-radius:8px;}
+  #findbar input[type=text]{
+    flex:1 1 0; min-width:0; height:34px; font:inherit; font-size:13px; padding:0 9px;
+    border:1px solid var(--btn-bd); border-radius:9px; background:var(--editor-bg); color:var(--fg);
+  }
+  #findCount{
+    flex:0 0 auto; min-width:54px; text-align:center; font-size:12px; color:var(--muted);
+    font-variant-numeric:tabular-nums;
+  }
+  #findCount.none{color:#e0483a;}
+
+  /* ---------- editor ---------- */
+  #main{flex:1 1 auto; display:flex; min-height:0; min-width:0; background:var(--editor-bg);}
+  #gutter{
+    flex:0 0 auto; overflow:hidden; position:relative;
+    background:var(--gutter-bg); border-right:1px solid var(--line);
+  }
+  #gutter[hidden]{display:none;}
+  #gutterInner{padding-top:8px; will-change:transform;}
+  .ln{
+    text-align:right; padding:0 6px 0 4px; font-family:var(--mono); font-size:12px;
+    color:var(--gutter-fg); white-space:pre; overflow:hidden; transition:color .12s;
+  }
+  .ln.cur{color:var(--gutter-cur); font-weight:700; background:var(--curline);}
+  #editor{
+    flex:1 1 auto; min-width:0; margin:0; border:0; outline:0; resize:none;
+    background:var(--editor-bg); color:var(--fg);
+    font-family:var(--mono); font-size:16px; line-height:24px;
+    padding:8px; tab-size:4; caret-color:var(--accent);
+    white-space:pre-wrap; overflow-wrap:anywhere; word-break:keep-all;
+    overflow-y:auto; overflow-x:auto; overscroll-behavior:contain;
+  }
+  #editor.nowrap{white-space:pre; overflow-wrap:normal;}
+  #editor::selection{background:rgba(37,99,235,.28);}
+
+  /* ---------- status bar : 초슬림 1줄 (~22px) ---------- */
+  #statusbar{
+    flex:0 0 auto; display:flex; flex-wrap:nowrap; align-items:center; gap:5px;
+    height:22px; min-height:22px; max-height:22px; padding:0 8px;
+    padding-bottom:env(safe-area-inset-bottom);
+    background:var(--bar); border-top:1px solid var(--line);
+    font-size:11px; line-height:1; color:var(--muted);
+    white-space:nowrap; overflow:hidden;
+  }
+  #statusbar .chip{font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  #statusbar .dotsep{flex:0 0 auto; opacity:.55;}
+  #statusbar .dir{margin-left:auto; flex:0 0 auto; opacity:.8; font-size:10.5px;}
+
+  /* ---------- 오른쪽 플로팅 이동 패드 ---------- */
+  #floatNav{
+    position:fixed; right:8px; top:56px; z-index:60;
+    display:flex; flex-direction:column; align-items:flex-end;
+    max-height:calc(100% - 90px);
+    -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
+    -webkit-touch-callout:none;
+  }
+  #fnBody{
+    display:flex; flex-direction:column; gap:3px;
+    width:126px; max-height:100%;
+    padding:3px 4px 4px; border-radius:14px;
+    background:rgba(255,255,255,.78);
+    border:1px solid rgba(20,26,36,.14);
+    box-shadow:0 10px 26px rgba(8,12,20,.16), 0 1px 3px rgba(8,12,20,.10);
+    -webkit-backdrop-filter:blur(9px); backdrop-filter:blur(9px);
+    overflow:hidden;
+  }
+  body.dark #fnBody{
+    background:rgba(22,26,33,.78); border-color:rgba(255,255,255,.11);
+    box-shadow:0 10px 26px rgba(0,0,0,.45), 0 1px 3px rgba(0,0,0,.35);
+  }
+  #floatNav.collapsed #fnBody{display:none;}
+  #floatNav:not(.collapsed) #fnOpen{display:none;}
+  #fnOpen{
+    width:44px; height:44px; min-height:44px; padding:0; border-radius:50%;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:19px; line-height:1;
+    background:rgba(255,255,255,.84); border:1px solid rgba(20,26,36,.16);
+    box-shadow:0 8px 20px rgba(8,12,20,.18);
+    -webkit-backdrop-filter:blur(9px); backdrop-filter:blur(9px);
+    touch-action:none;  /* 1초 누른 뒤 끌기를 브라우저가 가로채지 않게 */
+  }
+  body.dark #fnOpen{background:rgba(26,30,38,.84); border-color:rgba(255,255,255,.14);}
+  #fnHead{
+    flex:0 0 auto; display:flex; align-items:center; gap:3px;
+    height:22px; min-height:22px; padding:0 0 0 4px;
+    color:var(--muted); font-size:10px; letter-spacing:.03em;
+    cursor:grab; touch-action:none;
+  }
+  #fnHead.dragging{cursor:grabbing;}
+  /* 롱프레스(1초) → 이동 모드 : 테두리 강조 + 살짝 떠 보이게 */
+  #fnBody, #fnOpen{
+    transition:transform .12s ease, box-shadow .12s ease, border-color .12s ease;
+  }
+  #floatNav.moving #fnBody,
+  #floatNav.moving #fnOpen{
+    border-color:var(--accent);
+    transform:translateY(-2px) scale(1.03);
+    box-shadow:0 0 0 2px rgba(37,99,235,.55), 0 22px 46px rgba(8,12,20,.28), 0 2px 6px rgba(8,12,20,.16);
+  }
+  body.dark #floatNav.moving #fnBody,
+  body.dark #floatNav.moving #fnOpen{
+    box-shadow:0 0 0 2px rgba(59,130,246,.62), 0 22px 46px rgba(0,0,0,.55), 0 2px 6px rgba(0,0,0,.4);
+  }
+  #floatNav.moving, #floatNav.moving *{cursor:grabbing !important;}
+  #fnHead .fnName.moving{color:var(--accent); font-weight:700;}
+  #fnHead .fnGrip{opacity:.45; font-size:10px; line-height:1; letter-spacing:-1px;}
+  #fnHead .fnName{flex:1 1 auto; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  #fnHead #fnCollapse{
+    flex:0 0 auto; width:28px; height:22px; min-height:22px; padding:0; border-radius:6px;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:10px; background:transparent; border:1px solid transparent; color:var(--muted);
+  }
+  #fnHead #fnCollapse:active{background:var(--accent); color:var(--accent-fg);}
+  #fnGrid{
+    flex:1 1 auto; min-height:0;
+    display:grid; grid-template-columns:repeat(3, 1fr); gap:3px;
+    overflow-y:auto; overscroll-behavior:contain; touch-action:pan-y;
+  }
+  #fnGrid button{
+    height:36px; min-height:36px; padding:0; border-radius:9px;
+    display:inline-flex; align-items:center; justify-content:center;
+    font-size:15px; line-height:1;
+    background:rgba(255,255,255,.72); border:1px solid var(--btn-bd); color:var(--fg);
+    touch-action:none;  /* 꾹 누른 뒤 끌기를 브라우저 스크롤이 가로채지 않게 */
+  }
+  body.dark #fnGrid button{background:rgba(255,255,255,.055);}
+  #fnGrid button.on, #fnGrid button[aria-pressed="true"]{
+    background:var(--accent); color:var(--accent-fg); border-color:var(--accent);
+  }
+
+  /* ---------- misc ---------- */
+  #toast{
+    position:fixed; left:50%; bottom:58px; transform:translate(-50%,8px);
+    background:rgba(18,20,24,.93); color:#fff; font-size:12.5px; padding:9px 13px;
+    border-radius:10px; opacity:0; pointer-events:none; transition:opacity .18s, transform .18s;
+    z-index:95; max-width:82vw; text-align:center;
+  }
+  #toast.show{opacity:1; transform:translate(-50%,0);}
+  .mirror{
+    position:absolute; top:0; left:-99999px; visibility:hidden; pointer-events:none;
+    box-sizing:border-box; padding:8px; margin:0; border:0; font-family:var(--mono);
+    font-size:16px; line-height:24px; white-space:pre-wrap;
+    overflow-wrap:anywhere; word-break:keep-all; tab-size:4;
+  }
+  .mirror .mline{white-space:pre-wrap; overflow-wrap:anywhere; word-break:keep-all;}
+</style>
+</head>
+<body>
+<div id="app">
+  <header id="toolbar">
+    <button id="btnFile" type="button" aria-haspopup="true" aria-expanded="false" title="파일 메뉴">📁 파일 <span class="car">▾</span></button>
+    <button id="btnMove" type="button" aria-haspopup="true" aria-expanded="false" title="이동 메뉴">🧭 이동 <span class="car">▾</span></button>
+    <button id="btnFind" type="button" title="찾기·바꾸기 (Ctrl+F)">🔍</button>
+    <button id="btnOpts" type="button" aria-haspopup="true" aria-expanded="false" title="편집·보기 메뉴">⚙️ <span class="car">▾</span></button>
+    <div id="filenameLabel" title="untitled.txt">untitled.txt</div>
+    <input id="filename" type="text" tabindex="-1" value="untitled.txt" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="파일 이름">
+  </header>
+
+  <div id="findbar" hidden>
+    <div class="tbrow">
+      <button id="findClose" type="button" title="닫기 (Esc)">✕</button>
+      <input id="findInput" type="text" placeholder="찾을 내용" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="찾을 내용">
+      <span id="findCount">0 / 0</span>
+      <button id="findPrev" type="button" title="이전 (Shift+Enter)">↑</button>
+      <button id="findNext" type="button" title="다음 (Enter)">↓</button>
+    </div>
+    <div class="tbrow">
+      <input id="replaceInput" type="text" placeholder="바꿀 내용" spellcheck="false" autocomplete="off" autocapitalize="off" aria-label="바꿀 내용">
+      <button id="replaceOne" type="button" title="현재 항목 바꾸기">바꾸기</button>
+      <button id="replaceAll" type="button" title="모두 바꾸기">모두 바꾸기</button>
+      <button id="caseToggle" type="button" aria-pressed="false" title="대소문자 구분">Aa</button>
+    </div>
+  </div>
+
+  <div id="main">
+    <div id="gutter"><div id="gutterInner"></div></div>
+    <textarea id="editor" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" aria-label="텍스트 편집기" placeholder="여기에 입력하세요"></textarea>
+  </div>
+
+  <footer id="statusbar">
+    <span id="pos" class="chip">Ln 1, Col 1</span>
+    <span class="dotsep">·</span>
+    <span id="count" class="chip">0자 · 1줄</span>
+  </footer>
+</div>
+
+<!-- 오른쪽 플로팅 이동 패드 -->
+<div id="floatNav" aria-label="플로팅 이동 패드">
+  <button id="fnOpen" type="button" title="이동 패드 펼치기 (1초 이상 누른 뒤 끌면 이동)" aria-label="이동 패드 펼치기">🧭</button>
+  <div id="fnBody">
+    <div id="fnHead" title="1초 이상 누른 뒤 끌면 패드 이동 · ▾ 접기">
+      <span class="fnGrip" aria-hidden="true">⣿</span>
+      <span class="fnName">이동 패드</span>
+      <button id="fnCollapse" type="button" title="이동 패드 접기" aria-label="이동 패드 접기">▾</button>
+    </div>
+    <div id="fnGrid" role="group" aria-label="이동 버튼">
+      <button type="button" data-nav="docStart" title="문서 처음 (Ctrl+Home) · 1초 누르면 패드 이동" aria-label="문서 처음">⤒</button>
+      <button type="button" data-nav="up" title="윗줄로 (꾹 누르면 연속)" aria-label="윗줄로">▲</button>
+      <button type="button" data-nav="docEnd" title="문서 끝 (Ctrl+End)" aria-label="문서 끝">⤓</button>
+      <button type="button" data-nav="left" title="왼쪽 한 글자 (꾹 누르면 연속)" aria-label="왼쪽">◀</button>
+      <button type="button" id="fnShift" data-nav="shift" aria-pressed="false" title="Shift 선택 모드 — 이동이 블록 선택이 됩니다" aria-label="Shift 선택 모드">⇧</button>
+      <button type="button" data-nav="right" title="오른쪽 한 글자 (꾹 누르면 연속)" aria-label="오른쪽">▶</button>
+      <button type="button" data-nav="lineStart" title="줄 맨 앞 (Home) · 1초 누르면 패드 이동" aria-label="줄 맨 앞">⏮</button>
+      <button type="button" data-nav="down" title="아랫줄로 (꾹 누르면 연속)" aria-label="아랫줄로">▼</button>
+      <button type="button" data-nav="lineEnd" title="줄 맨 끝 (End)" aria-label="줄 맨 끝">⏭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 파일 메뉴 -->
+<div class="menu" id="menuFile" role="menu" aria-label="파일" hidden>
+  <div class="mtitle">파일</div>
+  <button id="mNew" type="button" role="menuitem"><span class="lb">🆕 새 문서</span></button>
+  <button id="mOpen" type="button" role="menuitem"><span class="lb">📂 파일 열기</span></button>
+  <button id="mSave" type="button" role="menuitem"><span class="lb">💾 저장</span><span class="k">Ctrl+S</span></button>
+  <div class="sep"></div>
+  <button id="mRename" type="button" role="menuitem"><span class="lb">✏️ 파일명 바꾸기</span></button>
+</div>
+
+<!-- 이동 메뉴 -->
+<div class="menu" id="menuMove" role="menu" aria-label="이동" hidden>
+  <div class="mtitle">이동</div>
+  <button id="mLineStart" type="button" role="menuitem"><span class="lb">⏮ 줄 맨 앞</span><span class="k">Home</span></button>
+  <button id="mLineEnd" type="button" role="menuitem"><span class="lb">⏭ 줄 맨 끝</span><span class="k">End</span></button>
+  <div class="sep"></div>
+  <button id="mDocStart" type="button" role="menuitem"><span class="lb">⏫ 문서 처음</span><span class="k">Ctrl+Home</span></button>
+  <button id="mDocEnd" type="button" role="menuitem"><span class="lb">⏬ 문서 끝</span><span class="k">Ctrl+End</span></button>
+  <div class="sep"></div>
+  <button id="mGoto" type="button" role="menuitem"><span class="lb">🎯 줄 번호로 이동</span><span class="k">Ctrl+G</span></button>
+  <div class="sep"></div>
+  <div class="mtitle">블록 선택</div>
+  <button id="mShiftSel" type="button" role="menuitemcheckbox" aria-checked="false" data-keep="1" title="이동 항목을 블록 선택으로"><span class="tick">✓</span><span class="lb">☑️ Shift 선택 모드</span></button>
+  <button id="mAnchor" type="button" role="menuitem"><span class="lb">📍 선택 시작점 찍기</span></button>
+  <button id="mSelectTo" type="button" role="menuitem"><span class="lb">🏁 여기까지 블록 선택</span></button>
+  <div class="sep"></div>
+  <button id="mLineSel" type="button" role="menuitem"><span class="lb">📝 현재 줄 선택</span></button>
+  <button id="mSelAll" type="button" role="menuitem"><span class="lb">📑 전체 선택</span><span class="k">Ctrl+A</span></button>
+  <div class="sep"></div>
+  <button id="mFloatNav" type="button" role="menuitemcheckbox" aria-checked="true" data-keep="1" title="오른쪽 이동 패드 접기/펼치기"><span class="tick">✓</span><span class="lb">🧭 플로팅 이동 패드</span><span class="k">표시</span></button>
+</div>
+
+<!-- 편집·보기 메뉴 -->
+<div class="menu" id="menuOpts" role="menu" aria-label="편집·보기" hidden>
+  <div class="mtitle">편집</div>
+  <button id="mCut" type="button" role="menuitem"><span class="lb">✂️ 잘라내기</span><span class="k">Ctrl+X</span></button>
+  <button id="mCopy" type="button" role="menuitem"><span class="lb">📋 복사</span><span class="k">Ctrl+C</span></button>
+  <button id="mPaste" type="button" role="menuitem"><span class="lb">📌 붙여넣기</span><span class="k">Ctrl+V</span></button>
+  <div class="sep"></div>
+  <button id="mUndo" type="button" role="menuitem"><span class="lb">↩ 실행취소</span><span class="k">Ctrl+Z</span></button>
+  <button id="mRedo" type="button" role="menuitem"><span class="lb">↪ 다시실행</span><span class="k">Ctrl+Shift+Z</span></button>
+  <div class="sep"></div>
+  <div class="mtitle">보기</div>
+  <button id="mWrap" type="button" role="menuitem" aria-checked="true"><span class="tick">✓</span><span class="lb">↩️ 줄바꿈</span></button>
+  <button id="mGutter" type="button" role="menuitem" aria-checked="true"><span class="tick">✓</span><span class="lb">🔢 줄 번호</span></button>
+  <button id="mFontUp" type="button" role="menuitem"><span class="tick"></span><span class="lb">A+ 글자 크게</span></button>
+  <button id="mFontDown" type="button" role="menuitem"><span class="tick"></span><span class="lb">A− 글자 작게</span></button>
+  <div class="sep"></div>
+  <button id="mTheme" type="button" role="menuitem"><span class="lb">🌓 다크/라이트 테마</span></button>
+</div>
+
+<div id="menuBackdrop" hidden></div>
+
+<div id="gotoDlg" hidden>
+  <div id="gotoBox" role="dialog" aria-modal="true" aria-label="줄 번호로 이동">
+    <p class="t">줄 번호로 이동</p>
+    <input id="gotoInput" type="text" inputmode="numeric" pattern="[0-9]*" value="1" spellcheck="false" autocomplete="off" aria-label="줄 번호">
+    <div class="row">
+      <button id="gotoCancel" type="button">취소</button>
+      <button id="gotoOk" type="button" class="primary">이동</button>
+    </div>
+  </div>
+</div>
+
+<input id="fileInput" type="file"
+       accept=".txt,.md,.markdown,.json,.csv,.tsv,.log,.html,.htm,.xml,.js,.css,.yml,.yaml,.ini,.conf,text/*"
+       hidden>
+<div id="toast"></div>
+<div id="mirrorCaret" class="mirror" aria-hidden="true"></div>
+<div id="mirrorLines" class="mirror" aria-hidden="true"></div>
+
+<script>
+(function () {
+  'use strict';
+
+  var LS_KEY = 'android-text-editor-v1';
+  var NAV_KEY = 'android-text-editor-float-nav';
+  var NAV_RIGHT = 8;                 // 패드 기본 오른쪽 여백(px)
+  var NAV_HOLD_MS = 1000;            // 1초 이상 누르면 이동(Move) 모드
+  var NAV_DRAG_TOL = 18;             // 1초 기다리는 동안 허용하는 손가락 흔들림(px)
+
+  var WELCOME = [
+    '안드로이드 텍스트 에디터',
+    '========================',
+    '',
+    '이 파일 하나로 오프라인에서도 동작합니다. 외부 스크립트나 CDN을 쓰지 않습니다.',
+    '',
+    '[툴바]',
+    '📁 파일 : 새 문서 · 파일 열기 · 저장 · 파일명 바꾸기',
+    '🧭 이동 : 줄 맨 앞/끝 · 문서 처음/끝 · 줄 번호로 이동 + 블록 선택',
+    '🔍       : 찾기·바꾸기 바 열기/닫기',
+    '⚙️       : 잘라내기·복사·붙여넣기 · 실행취소 · 다시실행 · 보기 · 테마',
+    '',
+    '[블록 선택 — 터치로 쉽게]',
+    '🧭 이동 → ☑️ Shift 선택 모드 : 켜 두면 아래 이동 항목이 모두 블록 선택이 됩니다',
+    '                           (메뉴는 열린 채로 두어 바로 이어서 누를 수 있습니다)',
+    '📍 선택 시작점 찍기      : 지금 커서 자리를 시작점으로 기억합니다',
+    '🏁 여기까지 블록 선택    : 스크롤해 다른 곳을 탭한 뒤 누르면 두 지점이 한 번에 선택',
+    '📝 현재 줄 선택          : 커서가 있는 줄 전체를 블록으로',
+    '📑 전체 선택             : 문서 전체를 블록으로',
+    '⚙️ 편집 → ✂️ 📋 📌       : 잡아 둔 블록을 바로 잘라내기·복사·붙여넣기',
+    '상태바 오른쪽에 「선택 N자 · 전체 M자」가 표시됩니다.',
+    '',
+    '[오른쪽 플로팅 이동 패드]',
+    '▲ ▼ ◀ ▶     : 한 줄/한 글자씩 이동 (꾹 누르면 계속 이동, ▲▼는 열 위치 유지)',
+    '⏮ ⏭ ⤒ ⤓  : 줄 맨 앞/끝 · 문서 처음/끝',
+    '⇧           : Shift 선택 모드 (🧭 이동 메뉴와 상태가 같이 바뀝니다)',
+    '▾ / 🧭      : 접기 / 펼치기 · 패드 머리(⣿)를 위아래로 끌면 위치를 옮깁니다',
+    '',
+    '[단축키]',
+    'Ctrl+F         : 찾기·바꾸기 바 열기',
+    'Ctrl+G         : 줄 번호로 이동',
+    'Home / End     : 줄 맨 앞 / 맨 끝',
+    'Ctrl+Home      : 문서 맨 처음',
+    'Ctrl+End       : 문서 맨 끝',
+    'Shift+Home     : 커서(앵커)에서 줄 맨 앞까지 선택',
+    'Shift+End      : 커서(앵커)에서 줄 맨 끝까지 선택',
+    'Shift+Ctrl+Home: 커서(앵커)에서 문서 맨 처음까지 선택',
+    'Shift+Ctrl+End : 커서(앵커)에서 문서 맨 끝까지 선택',
+    'Ctrl+A         : 전체 선택',
+    'Ctrl+C / X / V : 복사 / 잘라내기 / 붙여넣기',
+    'Ctrl+S         : 파일로 저장 (안드로이드에서는 저장 위치를 고릅니다)',
+    'Ctrl+Z         : 실행취소 / Ctrl+Shift+Z : 다시실행',
+    'Esc            : 메뉴·찾기 바 닫기',
+    '',
+    '[팁]',
+    '- 툴바는 한 줄만 차지합니다. 기능은 📁 · 🧭 · ⚙️ 메뉴 안에 모아 두었습니다.',
+    '- Shift 조합은 앵커(선택 시작점)를 그대로 두고 반대쪽 끝만 옮깁니다. 계속 눌러도 앵커가 흔들리지 않습니다.',
+    '- 내용과 파일 이름은 자동으로 임시 저장되어 새로고침해도 그대로 복구됩니다.',
+    '- 줄 번호는 편집기 스크롤과 함께 움직입니다.',
+    '',
+    '여기에 내용을 입력하세요. 검색 예시 단어: 에디터'
+  ].join('\n');
+
+  function $(id) { return document.getElementById(id); }
+
+  var editor = $('editor'),
+      gutter = $('gutter'),
+      gutterInner = $('gutterInner'),
+      filenameInput = $('filename'),
+      filenameLabel = $('filenameLabel'),
+      posEl = $('pos'),
+      countEl = $('count'),
+      findBar = $('findbar'),
+      findInput = $('findInput'),
+      replaceInput = $('replaceInput'),
+      findCountEl = $('findCount'),
+      caseBtn = $('caseToggle'),
+      mirrorCaret = $('mirrorCaret'),
+      mirrorLines = $('mirrorLines'),
+      toastEl = $('toast'),
+      fileInput = $('fileInput'),
+      backdrop = $('menuBackdrop'),
+      gotoDlg = $('gotoDlg'),
+      gotoInput = $('gotoInput');
+
+  var fontSize = 16,
+      wrapOn = true,
+      gutterOn = true,
+      caseSensitive = false,
+      theme = 'light',
+      composing = false;
+
+  // 블록 선택 상태
+  var shiftSelectMode = false,   // 🧭 이동 메뉴의 Shift 선택 모드
+      blockAnchor = null,        // 📍 선택 시작점
+      gotoAnchor = null,         // 줄 번호 이동 시 앵커
+      selAnchor = 0,             // 마지막으로 확인한 앵커(선택 시작점)
+      navGoalCol = null,         // ▲▼ 이동용 목표 열(짧은 줄을 지나도 유지)
+      navCollapsed = false,      // 플로팅 패드 접힘 여부
+      navYOffset = 0,            // 플로팅 패드 세로 위치(위쪽 기준 드래그 값)
+      navTopBase = 0,
+      navTopLimit = 0,
+      navXOffset = 0,            // 플로팅 패드 가로 위치(오른쪽 기준 왼쪽으로 이동한 값)
+      navXLimit = 0;
+
+  var query = '',
+      matchRanges = [],
+      matchIdx = -1,
+      findOrigin = 0;
+
+  var gutterKey = '',
+      lineEls = null,
+      currentLineEl = null;
+
+  var persistTimer = 0,
+      layoutTimer = 0,
+      matchTimer = 0,
+      resizeTimer = 0,
+      toastTimer = 0;
+
+  var undoStack = [],
+      redoStack = [],
+      prevState = null,
+      lastEditAt = 0;
+
+  var openMenuEl = null,
+      openMenuBtn = null;
+
+  /* ================= metrics helpers ================= */
+
+  function lhPx() { return Math.round(fontSize * 1.5); }
+
+  function countLines(v) {
+    if (v === '') { return 1; }
+    var n = 1, i = v.indexOf('\n');
+    while (i !== -1) { n++; i = v.indexOf('\n', i + 1); }
+    return n;
+  }
+
+  function lineIndexAt(p) {
+    var v = editor.value, ln = 0, i = v.indexOf('\n');
+    while (i !== -1 && i < p) { ln++; i = v.indexOf('\n', i + 1); }
+    return ln;
+  }
+
+  function statsAt(p) {
+    var v = editor.value;
+    var ln = 1, i = v.indexOf('\n');
+    while (i !== -1 && i < p) { ln++; i = v.indexOf('\n', i + 1); }
+    var ls = v.lastIndexOf('\n', p - 1) + 1;
+    return { ln: ln, col: p - ls + 1 };
+  }
+
+  function lineStartAt(p) { return editor.value.lastIndexOf('\n', p - 1) + 1; }
+  function lineEndAt(p) {
+    var i = editor.value.indexOf('\n', p);
+    return i === -1 ? editor.value.length : i;
+  }
+  function activePos() {
+    return editor.selectionDirection === 'backward' ? editor.selectionStart : editor.selectionEnd;
+  }
+
+  // selectionDirection 을 기준으로 앵커(선택을 시작한 쪽)를 구한다.
+  function anchorOf() {
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    if (s === e) { return s; }
+    return editor.selectionDirection === 'backward' ? e : s;
+  }
+
+  function offsetOfLine(n) {
+    var v = editor.value, idx = 0;
+    for (var i = 1; i < n; i++) {
+      var k = v.indexOf('\n', idx);
+      if (k === -1) { return v.length; }
+      idx = k + 1;
+    }
+    return idx;
+  }
+
+  /* ================= gutter ================= */
+
+  function measureLineHeights(value) {
+    var lines = value.split('\n');
+    var m = mirrorLines;
+    m.style.width = editor.clientWidth + 'px';
+    m.style.fontSize = fontSize + 'px';
+    m.style.lineHeight = lhPx() + 'px';
+    m.style.whiteSpace = 'pre-wrap';
+    m.textContent = '';
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < lines.length; i++) {
+      var d = document.createElement('div');
+      d.className = 'mline';
+      d.textContent = lines[i] === '' ? '\u200B' : lines[i];
+      frag.appendChild(d);
+    }
+    m.appendChild(frag);
+    var out = new Array(lines.length);
+    for (var j = 0; j < lines.length; j++) { out[j] = m.children[j].offsetHeight; }
+    m.textContent = '';
+    return out;
+  }
+
+  function renderGutter(force) {
+    if (!gutterOn) {
+      gutter.hidden = true;
+      lineEls = null;
+      currentLineEl = null;
+      gutterKey = 'off';
+      return;
+    }
+
+    var value = editor.value;
+    var n = countLines(value);
+
+    if (nTooBig(n)) {
+      gutter.hidden = true;
+      lineEls = null;
+      currentLineEl = null;
+      gutterKey = 'big';
+      return;
+    }
+    gutter.hidden = false;
+
+    // 줄 번호 폭을 먼저 확정해 편집기 실제 폭을 읽은 뒤 줄 높이를 잰다.
+    gutter.style.minWidth = (String(n).length * 7 + 16) + 'px';
+    var clientW = editor.clientWidth;
+
+    var key = n + '|' + value.length + '|' + (wrapOn ? 1 : 0) + '|' + fontSize + '|' + clientW;
+    if (!force && key === gutterKey) { syncGutterScroll(); return; }
+    gutterKey = key;
+
+    var heights = wrapOn ? measureLineHeights(value) : null;
+
+    var frag = document.createDocumentFragment();
+    for (var i = 0; i < n; i++) {
+      var d = document.createElement('div');
+      d.className = 'ln';
+      d.textContent = String(i + 1);
+      d.style.lineHeight = lhPx() + 'px';
+      d.style.height = (heights ? heights[i] : lhPx()) + 'px';
+      frag.appendChild(d);
+    }
+    gutterInner.replaceChildren(frag);
+    lineEls = gutterInner.children;
+    currentLineEl = null;
+    syncGutterScroll();
+    highlightCurrentLine();
+  }
+
+  function nTooBig(n) { return n > 4000; }
+
+  function syncGutterScroll() {
+    gutterInner.style.transform = 'translateY(' + (-editor.scrollTop) + 'px)';
+  }
+
+  function highlightCurrentLine() {
+    if (!lineEls) { return; }
+    var idx = lineIndexAt(editor.selectionStart);
+    var el = lineEls[idx] || null;
+    if (el === currentLineEl) { return; }
+    if (currentLineEl) { currentLineEl.classList.remove('cur'); }
+    currentLineEl = el;
+    if (el) { el.classList.add('cur'); }
+  }
+
+  /* ================= status ================= */
+
+  function updateStatus() {
+    var v = editor.value;
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    selAnchor = anchorOf();
+    var st = statsAt(s);
+    posEl.textContent = 'Ln ' + st.ln + ', Col ' + st.col;
+    if (e > s) {
+      // 선택 중에는 선택한 글자 수를 바로 보여 준다.
+      countEl.textContent = '선택 ' + (e - s).toLocaleString() + '자 · 전체 ' + v.length.toLocaleString() + '자';
+    } else {
+      countEl.textContent = v.length.toLocaleString() + '자 · ' + countLines(v).toLocaleString() + '줄';
+    }
+    highlightCurrentLine();
+  }
+
+  function setFilename(name) {
+    var n = (name || '').trim() || 'untitled.txt';
+    filenameInput.value = n;
+    filenameLabel.textContent = n;
+    filenameLabel.title = n;
+    filenameInput.title = n;
+  }
+
+  /* ================= caret + scrolling ================= */
+
+  function offsetTopAt(p) {
+    var m = mirrorCaret;
+    m.style.width = editor.clientWidth + 'px';
+    m.style.fontSize = fontSize + 'px';
+    m.style.lineHeight = lhPx() + 'px';
+    m.style.whiteSpace = wrapOn ? 'pre-wrap' : 'pre';
+    m.textContent = editor.value.slice(0, p);
+    var mark = document.createElement('span');
+    mark.textContent = '\u200B';
+    m.appendChild(mark);
+    var top = mark.offsetTop;
+    m.textContent = '';
+    return top;
+  }
+
+  function revealAt(p, center) {
+    if (!editor.clientHeight) { return; }
+    var top = offsetTopAt(p);
+    var lh = lhPx();
+    var view = editor.clientHeight;
+    var cur = editor.scrollTop;
+    if (center || top < cur || top + lh > cur + view) {
+      var st = center ? (top - view / 2 + lh / 2)
+                      : (top < cur ? top - lh * 2 : top - view + lh * 3);
+      var max = Math.max(0, editor.scrollHeight - view);
+      st = Math.max(0, Math.min(st, max));
+      if (Math.round(st) !== Math.round(cur)) {
+        editor.scrollTop = st;
+        syncGutterScroll();
+      }
+    }
+  }
+
+  function setCaret(target, extend, center) {
+    navGoalCol = null;
+    var len = editor.value.length;
+    target = Math.max(0, Math.min(target, len));
+    if (extend) {
+      // 앵커는 그대로 두고 움직이는 끝점만 옮긴다 (selectionDirection 유지).
+      var s = editor.selectionStart, e = editor.selectionEnd;
+      var anchor = (s === e) ? s : Math.max(s, Math.min(selAnchor, e));
+      if (target < anchor) { editor.setSelectionRange(target, anchor, 'backward'); }
+      else { editor.setSelectionRange(anchor, target, 'forward'); }
+      selAnchor = anchor;
+    } else {
+      editor.setSelectionRange(target, target);
+      selAnchor = target;
+    }
+    revealAt(target, !!center);
+    updateStatus();
+    persistSoon();
+  }
+
+  // a(앵커) 부터 b(움직이는 끝) 까지를 블록으로 선택한다.
+  function selectRange(a, b, center) {
+    navGoalCol = null;
+    var len = editor.value.length;
+    a = Math.max(0, Math.min(a, len));
+    b = Math.max(0, Math.min(b, len));
+    if (a === b) { editor.setSelectionRange(a, a); }
+    else if (a < b) { editor.setSelectionRange(a, b, 'forward'); }
+    else { editor.setSelectionRange(b, a, 'backward'); }
+    selAnchor = a;
+    revealAt(b, !!center);
+    updateStatus();
+    persistSoon();
+  }
+
+  /* ================= undo / redo ================= */
+
+  function state() {
+    return { v: editor.value, s: editor.selectionStart, e: editor.selectionEnd };
+  }
+
+  function resetHistory() {
+    prevState = state();
+    undoStack.length = 0;
+    redoStack.length = 0;
+    lastEditAt = 0;
+  }
+
+  function noteEdit() {
+    var now = Date.now();
+    if (now - lastEditAt > 700) {
+      if (prevState) {
+        undoStack.push(prevState);
+        if (undoStack.length > 150) { undoStack.shift(); }
+      }
+      redoStack.length = 0;
+    }
+    lastEditAt = now;
+    prevState = state();
+  }
+
+  function pushHistory() {
+    undoStack.push(state());
+    if (undoStack.length > 150) { undoStack.shift(); }
+    redoStack.length = 0;
+    lastEditAt = 0;
+  }
+
+  function applyState(st) {
+    editor.value = st.v;
+    var len = st.v.length;
+    editor.setSelectionRange(Math.min(st.s, len), Math.min(st.e, len));
+    prevState = state();
+    afterChange();
+  }
+
+  function undo() {
+    if (!undoStack.length) { toast('되돌릴 내용이 없습니다'); return; }
+    redoStack.push(state());
+    applyState(undoStack.pop());
+    lastEditAt = 0;
+  }
+
+  function redo() {
+    if (!redoStack.length) { toast('다시 실행할 내용이 없습니다'); return; }
+    undoStack.push(state());
+    applyState(redoStack.pop());
+    lastEditAt = 0;
+  }
+
+  function afterChange() {
+    renderGutter(true);
+    updateStatus();
+    syncGutterScroll();
+    if (!findBar.hidden && query) { refreshMatches(false); }
+    persistSoon();
+  }
+
+  /* ================= find / replace ================= */
+
+  function escapeRegExp(s) { return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+
+  function findMatches(q) {
+    var out = [];
+    if (!q) { return out; }
+    var re = null;
+    try { re = new RegExp(escapeRegExp(q), caseSensitive ? 'gu' : 'giu'); }
+    catch (err) {
+      try { re = new RegExp(escapeRegExp(q), caseSensitive ? 'g' : 'gi'); }
+      catch (e2) { return out; }
+    }
+    var v = editor.value, m, guard = 0;
+    while ((m = re.exec(v)) !== null) {
+      if (m[0].length === 0) { re.lastIndex++; continue; }
+      out.push([m.index, m.index + m[0].length]);
+      if (++guard > 50000) { break; }
+    }
+    return out;
+  }
+
+  function paintCount() {
+    findCountEl.classList.remove('none');
+    if (!query) { findCountEl.textContent = '0 / 0'; return; }
+    if (!matchRanges.length) { findCountEl.textContent = '0 / 0'; findCountEl.classList.add('none'); return; }
+    findCountEl.textContent = (matchIdx + 1) + ' / ' + matchRanges.length;
+  }
+
+  function selectCurrent(center) {
+    if (matchIdx < 0 || !matchRanges.length) { paintCount(); return; }
+    var r = matchRanges[matchIdx];
+    editor.setSelectionRange(r[0], r[1]);
+    revealAt(r[0], center);
+    paintCount();
+    updateStatus();
+  }
+
+  function refreshMatches(selectNearest) {
+    query = findInput.value;
+    matchRanges = findMatches(query);
+    if (!matchRanges.length) { matchIdx = -1; paintCount(); return; }
+    if (selectNearest) {
+      var from = findOrigin;
+      var i = 0;
+      while (i < matchRanges.length && matchRanges[i][0] < from) { i++; }
+      matchIdx = (i >= matchRanges.length) ? 0 : i;
+    } else if (matchIdx < 0) {
+      matchIdx = 0;
+    } else if (matchIdx >= matchRanges.length) {
+      matchIdx = matchRanges.length - 1;
+    }
+    selectCurrent(true);
+  }
+
+  function openFind(prefill) {
+    if (findBar.hidden) {
+      findBar.hidden = false;
+      if (prefill) {
+        var s = editor.selectionStart, e = editor.selectionEnd;
+        if (e > s && (e - s) <= 120 && editor.value.slice(s, e).indexOf('\n') === -1) {
+          findInput.value = editor.value.slice(s, e);
+        }
+      }
+    }
+    findOrigin = editor.selectionStart;
+    matchIdx = -1;
+    findInput.focus();
+    try { findInput.select(); } catch (err) {}
+    refreshMatches(true);
+  }
+
+  function toggleFind() {
+    if (findBar.hidden) { openFind(true); }
+    else { closeFind(); }
+  }
+
+  function closeFind() {
+    findBar.hidden = true;
+    query = '';
+    matchRanges = [];
+    matchIdx = -1;
+    findCountEl.textContent = '0 / 0';
+    editor.focus();
+  }
+
+  function step(dir) {
+    if (!matchRanges.length) {
+      refreshMatches(true);
+      if (!matchRanges.length) { return; }
+      return;
+    }
+    if (matchIdx < 0) { matchIdx = 0; }
+    else { matchIdx = (matchIdx + dir + matchRanges.length) % matchRanges.length; }
+    selectCurrent(true);
+  }
+
+  function replaceCurrent() {
+    if (matchIdx < 0 || !matchRanges.length) { toast('바꿀 항목이 없습니다'); return; }
+    var r = matchRanges[matchIdx];
+    var rep = replaceInput.value;
+    pushHistory();
+    var v = editor.value;
+    editor.value = v.slice(0, r[0]) + rep + v.slice(r[1]);
+    var caret = r[0] + rep.length;
+    editor.setSelectionRange(caret, caret);
+    prevState = state();
+    lastEditAt = 0;
+    matchRanges = findMatches(query);
+    if (!matchRanges.length) { matchIdx = -1; }
+    else {
+      var i = 0;
+      while (i < matchRanges.length && matchRanges[i][0] < caret) { i++; }
+      matchIdx = (i >= matchRanges.length) ? 0 : i;
+    }
+    selectCurrent(true);
+    renderGutter(true);
+    syncGutterScroll();
+    persistSoon();
+    toast('1개 바꿈');
+  }
+
+  function replaceAllMatches() {
+    query = findInput.value;
+    if (!query) { toast('찾을 내용을 입력하세요'); return; }
+    var rep = replaceInput.value;
+    var src = editor.value;
+    var re = null;
+    try { re = new RegExp(escapeRegExp(query), caseSensitive ? 'gu' : 'giu'); }
+    catch (err) {
+      try { re = new RegExp(escapeRegExp(query), caseSensitive ? 'g' : 'gi'); }
+      catch (e2) { return; }
+    }
+    var count = 0;
+    var out = src.replace(re, function (m0) {
+      // 정규식 대체 패턴 대신 함수로 처리해 $ 문자를 그대로 보존한다.
+      count++;
+      return m0 === '' ? m0 : rep;
+    });
+    if (!count) { toast('바꿀 항목이 없습니다'); return; }
+    pushHistory();
+    editor.value = out;
+    editor.setSelectionRange(0, 0);
+    prevState = state();
+    lastEditAt = 0;
+    matchRanges = findMatches(query);
+    matchIdx = matchRanges.length ? 0 : -1;
+    if (matchIdx === 0) { selectCurrent(true); } else { paintCount(); }
+    renderGutter(true);
+    updateStatus();
+    syncGutterScroll();
+    persistSoon();
+    toast(count + '개 바꿈');
+  }
+
+  /* ================= toast ================= */
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove('show'); }, 1600);
+  }
+
+  /* ================= clipboard (잘라내기·복사·붙여넣기) ================= */
+
+  function legacyCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.left = '-9999px';
+    ta.style.top = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { ok = false; }
+    ta.remove();
+    try { editor.focus(); } catch (err2) {}
+    return ok;
+  }
+
+  function writeClip(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).then(
+        function () { return true; },
+        function () { return legacyCopy(text); }
+      );
+    }
+    return Promise.resolve(legacyCopy(text));
+  }
+
+  function copySelection() {
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    if (e <= s) { toast('먼저 블록을 선택하세요'); return; }
+    var n = e - s, text = editor.value.slice(s, e);
+    var dir = editor.selectionDirection || 'none';
+    try { editor.focus(); editor.setSelectionRange(s, e, dir); } catch (err) {}
+    updateStatus();
+    writeClip(text).then(function (ok) {
+      toast(ok ? '복사 ' + n + '자' : '복사하지 못했습니다');
+    });
+  }
+
+  function cutSelection() {
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    if (e <= s) { toast('먼저 블록을 선택하세요'); return; }
+    var n = e - s, text = editor.value.slice(s, e);
+    writeClip(text).then(function (ok) {
+      // 복사에 실패하면 내용을 지우지 않는다 (자료 손실 방지).
+      if (!ok) { toast('잘라내지 못했습니다'); return; }
+      pushHistory();
+      var v = editor.value;
+      editor.value = v.slice(0, s) + v.slice(e);
+      editor.setSelectionRange(s, s);
+      selAnchor = s;
+      prevState = state();
+      lastEditAt = 0;
+      afterChange();
+      toast('잘라내기 ' + n + '자');
+    });
+  }
+
+  function insertText(t) {
+    if (!t) { toast('붙여넣을 내용이 없습니다'); return; }
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    var v = editor.value;
+    pushHistory();
+    editor.value = v.slice(0, s) + t + v.slice(e);
+    var c = s + t.length;
+    editor.setSelectionRange(c, c);
+    selAnchor = c;
+    prevState = state();
+    lastEditAt = 0;
+    afterChange();
+    try { editor.focus(); } catch (err) {}
+    revealAt(c, false);
+    toast('붙여넣기 ' + t.length + '자');
+  }
+
+  function pasteClipboard() {
+    if (!(navigator.clipboard && navigator.clipboard.readText)) {
+      toast('이 브라우저는 메뉴 붙여넣기를 지원하지 않습니다');
+      return;
+    }
+    navigator.clipboard.readText().then(function (t) {
+      insertText(t);
+    }, function () {
+      toast('붙여넣기 권한이 필요합니다');
+    });
+  }
+
+  /* ================= persistence ================= */
+
+  function persistSoon() {
+    clearTimeout(persistTimer);
+    persistTimer = setTimeout(persistNow, 400);
+  }
+
+  function persistNow() {
+    clearTimeout(persistTimer);
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify({
+        text: editor.value,
+        name: filenameInput.value,
+        fs: fontSize,
+        wrap: wrapOn,
+        gutter: gutterOn,
+        theme: theme,
+        s: editor.selectionStart,
+        e: editor.selectionEnd
+      }));
+    } catch (err) { /* 용량 초과 등은 무시 */ }
+  }
+
+  /* ================= theme / wrap / font ================= */
+
+  function applyTheme() {
+    document.body.classList.toggle('dark', theme === 'dark');
+    var meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) { meta.setAttribute('content', theme === 'dark' ? '#15181d' : '#f4f5f7'); }
+    var t = $('mTheme');
+    t.setAttribute('aria-checked', theme === 'dark' ? 'true' : 'false');
+    t.querySelector('.lb').textContent = theme === 'dark' ? '☀️ 라이트 테마로' : '🌙 다크 테마로';
+    syncMenuChecks();
+  }
+
+  function applyWrap() {
+    editor.wrap = wrapOn ? 'soft' : 'off';
+    editor.classList.toggle('nowrap', !wrapOn);
+    $('mWrap').setAttribute('aria-checked', wrapOn ? 'true' : 'false');
+  }
+
+  function applyMetrics() {
+    editor.style.fontSize = fontSize + 'px';
+    editor.style.lineHeight = lhPx() + 'px';
+    renderGutter(true);
+  }
+
+  function syncMenuChecks() {
+    $('mWrap').setAttribute('aria-checked', wrapOn ? 'true' : 'false');
+    $('mGutter').setAttribute('aria-checked', gutterOn ? 'true' : 'false');
+  }
+
+  /* ================= dropdown menus ================= */
+
+  var MENUS = [
+    { btn: 'btnFile', menu: 'menuFile' },
+    { btn: 'btnMove', menu: 'menuMove' },
+    { btn: 'btnOpts', menu: 'menuOpts' }
+  ];
+
+  function closeMenus() {
+    if (!openMenuEl) { return; }
+    openMenuEl.hidden = true;
+    if (openMenuBtn) { openMenuBtn.setAttribute('aria-expanded', 'false'); }
+    openMenuEl = null;
+    openMenuBtn = null;
+    backdrop.hidden = true;
+  }
+
+  function placeMenu(menu, btn) {
+    var r = btn.getBoundingClientRect();
+    var vw = window.innerWidth, vh = window.innerHeight;
+
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    menu.style.maxHeight = 'calc(100vh - 60px)';
+    var mw = menu.offsetWidth;
+    var mh = menu.offsetHeight;
+
+    var left = Math.min(Math.max(6, r.left), Math.max(6, vw - mw - 6));
+    var below = vh - r.bottom - 8;
+    var above = r.top - 8;
+    var top, maxH;
+    if (mh <= below || below >= above) {
+      top = r.bottom + 4;
+      maxH = vh - top - 6;
+    } else {
+      top = Math.max(6, r.top - 4 - mh);
+      maxH = Math.max(120, r.top - 10);
+    }
+    menu.style.left = left + 'px';
+    menu.style.top = top + 'px';
+    menu.style.maxHeight = Math.max(120, maxH) + 'px';
+  }
+
+  function openMenu(id, btn) {
+    if (openMenuEl === $(id)) { closeMenus(); return; }
+    closeMenus();
+    syncMenuChecks();
+    var menu = $(id);
+    openMenuEl = menu;
+    openMenuBtn = btn;
+    menu.hidden = false;
+    backdrop.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    placeMenu(menu, btn);
+  }
+
+  function bindMenu(btnId, menuId) {
+    var btn = $(btnId), menu = $(menuId);
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      openMenu(menuId, btn);
+    });
+    menu.addEventListener('click', function (e) {
+      // 항목 클릭은 아래 개별 핸들러가 처리하고, 메뉴는 닫는다.
+      // data-keep 항목(토글)은 메뉴를 열어 둔 채 체크만 바꾼다.
+      var item = e.target.closest ? e.target.closest('button') : null;
+      if (item && !item.hasAttribute('data-keep')) { closeMenus(); }
+    });
+  }
+
+  function runFromMenu(fn) {
+    return function (e) {
+      if (e) { e.preventDefault(); }
+      closeMenus();
+      fn();
+    };
+  }
+
+  /* ================= 줄 번호로 이동 ================= */
+
+  function openGoto() {
+    closeMenus();
+    var st = statsAt(editor.selectionStart);
+    gotoInput.value = String(st.ln);
+    // Shift 선택 모드면 지금 앵커를 기억해 두고, 이동한 줄까지 블록으로 잡는다.
+    gotoAnchor = shiftSelectMode ? selAnchor : null;
+    gotoDlg.hidden = false;
+    gotoInput.focus();
+    try { gotoInput.select(); } catch (err) {}
+  }
+
+  function closeGoto() {
+    gotoDlg.hidden = true;
+    gotoAnchor = null;
+  }
+
+  function gotoLine() {
+    var raw = String(gotoInput.value || '').replace(/[^0-9]/g, '');
+    var total = countLines(editor.value);
+    if (!raw) { toast('줄 번호를 입력하세요'); return; }
+    var n = parseInt(raw, 10);
+    if (!isFinite(n) || n < 1) { toast('1 이상의 줄 번호를 입력하세요'); return; }
+    if (n > total) { n = total; }
+    var p = offsetOfLine(n);
+    var anchor = gotoAnchor;
+    closeGoto();
+    editor.focus();
+    if (anchor != null) {
+      selectRange(anchor, p, true);
+      toast(n + '줄까지 블록 선택');
+    } else {
+      setCaret(p, false, true);
+      toast(n + '줄로 이동');
+    }
+  }
+
+  /* ================= file open / save / rename ================= */
+
+  function saveFile() {
+    var name = (filenameInput.value || '').trim() || 'untitled.txt';
+    if (!/\.[A-Za-z0-9]{1,8}$/.test(name)) { name += '.txt'; }
+    setFilename(name);
+    persistNow();
+    // 안드로이드 APK 껍데기에서는 blob: 다운로드가 막히므로
+    // 네이티브 저장 대화상자(ACTION_CREATE_DOCUMENT)로 저장한다.
+    if (window.AndroidBridge && typeof window.AndroidBridge.saveFile === 'function') {
+      try {
+        window.AndroidBridge.saveFile(name, editor.value);
+        return;
+      } catch (err) { /* 브리지가 없으면 아래 다운로드 방식으로 넘어간다 */ }
+    }
+    var blob = new Blob([editor.value], { type: 'text/plain;charset=utf-8' });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement('a');
+    a.href = url;
+    a.download = name;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(function () { a.remove(); URL.revokeObjectURL(url); }, 5000);
+    setFilename(name);
+    persistNow();
+    toast('저장: ' + name);
+  }
+
+  function loadFile(f) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      pushHistory();
+      editor.value = String(reader.result == null ? '' : reader.result);
+      setFilename(f.name || 'untitled.txt');
+      editor.setSelectionRange(0, 0);
+      editor.scrollTop = 0;
+      prevState = state();
+      lastEditAt = 0;
+      renderGutter(true);
+      updateStatus();
+      syncGutterScroll();
+      persistNow();
+      toast('열었습니다: ' + f.name);
+    };
+    reader.onerror = function () { toast('파일을 읽지 못했습니다'); };
+    reader.readAsText(f, 'utf-8');
+  }
+
+  function newDoc() {
+    if (editor.value.trim() !== '' && !window.confirm('현재 내용을 지우고 새 문서를 시작할까요?\n(실행취소로 되돌릴 수 있습니다)')) { return; }
+    pushHistory();
+    editor.value = '';
+    setFilename('untitled.txt');
+    editor.setSelectionRange(0, 0);
+    editor.scrollTop = 0;
+    prevState = state();
+    lastEditAt = 0;
+    renderGutter(true);
+    updateStatus();
+    syncGutterScroll();
+    persistNow();
+    editor.focus();
+    toast('새 문서');
+  }
+
+  function renameFile() {
+    var cur = filenameInput.value || 'untitled.txt';
+    var name = window.prompt('파일명을 입력하세요', cur);
+    if (name == null) { return; }
+    name = String(name).trim();
+    if (!name) { toast('파일명이 비어 있습니다'); return; }
+    setFilename(name);
+    persistNow();
+    toast('파일명: ' + name);
+  }
+
+  /* ================= keyboard ================= */
+
+  editor.addEventListener('keydown', function (e) {
+    navGoalCol = null;
+    var k = e.key;
+    var mod = e.ctrlKey || e.metaKey;
+
+    if (mod && (k === 'z' || k === 'Z')) { e.preventDefault(); if (e.shiftKey) { redo(); } else { undo(); } return; }
+    if (mod && (k === 'y' || k === 'Y')) { e.preventDefault(); redo(); return; }
+
+    if (k === 'Home' || k === 'End') {
+      e.preventDefault();
+      var target;
+      if (mod) { target = (k === 'Home') ? 0 : editor.value.length; }
+      else if (k === 'Home') { target = lineStartAt(activePos()); }
+      else { target = lineEndAt(activePos()); }
+      setCaret(target, e.shiftKey);
+      return;
+    }
+
+    if (mod && (k === 'a' || k === 'A')) {
+      e.preventDefault();
+      selAnchor = 0;
+      editor.setSelectionRange(0, editor.value.length);
+      revealAt(0, false);
+      updateStatus();
+      persistSoon();
+      return;
+    }
+
+    if (k === 'Escape' && !findBar.hidden) { e.preventDefault(); closeFind(); }
+  });
+
+  findInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); step(e.shiftKey ? -1 : 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+  });
+
+  // Ctrl+F / Ctrl+S / Ctrl+G / Esc 는 어디에 포커스가 있어도 동작한다.
+  document.addEventListener('keydown', function (e) {
+    if (e.defaultPrevented) { return; }
+    var k = e.key;
+    var mod = e.ctrlKey || e.metaKey;
+
+    if (k === 'Escape') {
+      if (!gotoDlg.hidden) { e.preventDefault(); closeGoto(); return; }
+      if (openMenuEl) { e.preventDefault(); closeMenus(); return; }
+      if (!findBar.hidden) { e.preventDefault(); closeFind(); return; }
+      return;
+    }
+    if (mod && (k === 'f' || k === 'F')) { e.preventDefault(); openFind(true); return; }
+    if (mod && (k === 'g' || k === 'G')) { e.preventDefault(); openGoto(); return; }
+    if (mod && (k === 's' || k === 'S')) { e.preventDefault(); saveFile(); return; }
+  });
+
+  replaceInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); replaceCurrent(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeFind(); }
+  });
+
+  findInput.addEventListener('input', function () {
+    if (!findBar.hidden) { refreshMatches(true); }
+  });
+
+  caseBtn.addEventListener('click', function () {
+    caseSensitive = !caseSensitive;
+    caseBtn.setAttribute('aria-pressed', caseSensitive ? 'true' : 'false');
+    caseBtn.classList.toggle('on', caseSensitive);
+    if (!findBar.hidden) { refreshMatches(true); }
+  });
+
+  /* ================= editor events ================= */
+
+  editor.addEventListener('input', function () {
+    navGoalCol = null;
+    if (!composing) { noteEdit(); }
+    else { prevState = state(); }
+    updateStatus();
+    scheduleLayout();
+    if (!findBar.hidden && query) {
+      clearTimeout(matchTimer);
+      matchTimer = setTimeout(function () { refreshMatches(false); }, 220);
+    }
+    persistSoon();
+  });
+
+  editor.addEventListener('compositionstart', function () { composing = true; });
+  editor.addEventListener('compositionend', function () {
+    composing = false;
+    noteEdit();
+    updateStatus();
+    scheduleLayout();
+    persistSoon();
+  });
+
+  function scheduleLayout() {
+    clearTimeout(layoutTimer);
+    layoutTimer = setTimeout(function () {
+      renderGutter(false);
+      updateStatus();
+      syncGutterScroll();
+    }, 150);
+  }
+
+  var scrollRaf = 0;
+  editor.addEventListener('scroll', function () {
+    if (scrollRaf) { return; }
+    scrollRaf = window.requestAnimationFrame(function () {
+      scrollRaf = 0;
+      syncGutterScroll();
+    });
+  });
+
+  editor.addEventListener('click', function () { navGoalCol = null; updateStatus(); });
+  editor.addEventListener('keyup', function (e) {
+    if (['Home', 'End', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].indexOf(e.key) !== -1) {
+      revealAt(activePos(), false);
+    }
+    updateStatus();
+  });
+  editor.addEventListener('select', updateStatus);
+
+  document.addEventListener('selectionchange', function () {
+    var a = document.activeElement;
+    if (a === editor || a === findInput || a === replaceInput || a === gotoInput) { updateStatus(); }
+  });
+
+  /* ================= toolbar + menu wiring ================= */
+
+  // 버튼을 눌러도 편집기의 포커스(안드로이드 가상 키보드)를 유지한다.
+  function noFocusSteal(el) {
+    el.addEventListener('mousedown', function (e) { e.preventDefault(); });
+  }
+
+  var keepFocusEls = document.querySelectorAll(
+    '#toolbar button, #findbar button, .menu button, #gotoBox button'
+  );
+  for (var bi = 0; bi < keepFocusEls.length; bi++) { noFocusSteal(keepFocusEls[bi]); }
+
+  bindMenu('btnFile', 'menuFile');
+  bindMenu('btnMove', 'menuMove');
+  bindMenu('btnOpts', 'menuOpts');
+
+  backdrop.addEventListener('click', function (e) { e.preventDefault(); closeMenus(); });
+
+  $('btnFind').addEventListener('click', function (e) { e.preventDefault(); closeMenus(); toggleFind(); });
+
+  /* --- 파일 메뉴 --- */
+  $('mNew').addEventListener('click', runFromMenu(newDoc));
+  $('mOpen').addEventListener('click', runFromMenu(function () { fileInput.value = ''; fileInput.click(); }));
+  $('mSave').addEventListener('click', runFromMenu(saveFile));
+  $('mRename').addEventListener('click', runFromMenu(renameFile));
+
+  /* --- 이동 메뉴 --- */
+  // 메뉴 쪽을 누를 때 선택이 풀려도 원래 커서/블록 자리를 지킨 채 포커스만 준다.
+  function focusKeepingSelection() {
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    var d = editor.selectionDirection || 'none';
+    editor.focus();
+    if (editor.selectionStart !== s || editor.selectionEnd !== e) {
+      try { editor.setSelectionRange(s, e, d); } catch (err) {}
+    }
+  }
+  function moveTo(target, center) {
+    focusKeepingSelection();
+    setCaret(target, shiftSelectMode, !!center);
+  }
+  $('mLineStart').addEventListener('click', runFromMenu(function () {
+    moveTo(lineStartAt(activePos()), false);
+  }));
+  $('mLineEnd').addEventListener('click', runFromMenu(function () {
+    moveTo(lineEndAt(activePos()), false);
+  }));
+  $('mDocStart').addEventListener('click', runFromMenu(function () { moveTo(0, false); }));
+  $('mDocEnd').addEventListener('click', runFromMenu(function () {
+    moveTo(editor.value.length, false);
+  }));
+  $('mGoto').addEventListener('click', runFromMenu(openGoto));
+
+  /* --- 블록 선택 --- */
+  // 토글은 메뉴를 닫지 않는다 (data-keep) → 바로 이어서 이동 항목을 누를 수 있다.
+  $('mShiftSel').addEventListener('click', function (e) {
+    e.preventDefault();
+    setShiftMode(!shiftSelectMode);
+  });
+
+  $('mAnchor').addEventListener('click', runFromMenu(function () {
+    focusKeepingSelection();
+    blockAnchor = selAnchor;
+    var st = statsAt(blockAnchor);
+    updateStatus();
+    toast('시작점 Ln ' + st.ln + ', Col ' + st.col + ' — 다른 곳을 탭한 뒤 🏁');
+  }));
+
+  $('mSelectTo').addEventListener('click', runFromMenu(function () {
+    if (blockAnchor == null) { toast('먼저 📍 선택 시작점을 찍으세요'); return; }
+    var s = editor.selectionStart, e = editor.selectionEnd;
+    var target = (s === e) ? s : activePos();
+    focusKeepingSelection();
+    selectRange(blockAnchor, target, false);
+    var n = Math.abs(target - blockAnchor);
+    toast(n ? '블록 선택 ' + n.toLocaleString() + '자' : '시작점과 같은 곳입니다');
+  }));
+
+  $('mLineSel').addEventListener('click', runFromMenu(function () {
+    var p = activePos();
+    focusKeepingSelection();
+    selectRange(lineStartAt(p), lineEndAt(p), false);
+    toast('현재 줄 선택 ' + (editor.selectionEnd - editor.selectionStart).toLocaleString() + '자');
+  }));
+
+  $('mSelAll').addEventListener('click', runFromMenu(function () {
+    focusKeepingSelection();
+    selectRange(0, editor.value.length, false);
+    toast('전체 선택 ' + editor.value.length.toLocaleString() + '자');
+  }));
+
+  /* --- 편집·보기 메뉴 --- */
+  $('mCut').addEventListener('click', runFromMenu(cutSelection));
+  $('mCopy').addEventListener('click', runFromMenu(copySelection));
+  $('mPaste').addEventListener('click', runFromMenu(pasteClipboard));
+  $('mUndo').addEventListener('click', runFromMenu(function () { editor.focus(); undo(); }));
+  $('mRedo').addEventListener('click', runFromMenu(function () { editor.focus(); redo(); }));
+  $('mWrap').addEventListener('click', runFromMenu(function () {
+    wrapOn = !wrapOn;
+    applyWrap();
+    editor.focus();
+    renderGutter(true);
+    syncGutterScroll();
+    persistNow();
+    toast(wrapOn ? '줄바꿈 켬' : '줄바꿈 끔');
+  }));
+  $('mGutter').addEventListener('click', runFromMenu(function () {
+    gutterOn = !gutterOn;
+    syncMenuChecks();
+    editor.focus();
+    renderGutter(true);
+    persistNow();
+    toast(gutterOn ? '줄 번호 표시' : '줄 번호 숨김');
+  }));
+  $('mFontUp').addEventListener('click', runFromMenu(function () {
+    fontSize = Math.min(28, fontSize + 2);
+    applyMetrics();
+    editor.focus();
+    persistNow();
+    toast('글자 ' + fontSize + 'px');
+  }));
+  $('mFontDown').addEventListener('click', runFromMenu(function () {
+    fontSize = Math.max(12, fontSize - 2);
+    applyMetrics();
+    editor.focus();
+    persistNow();
+    toast('글자 ' + fontSize + 'px');
+  }));
+  $('mTheme').addEventListener('click', runFromMenu(function () {
+    theme = theme === 'dark' ? 'light' : 'dark';
+    applyTheme();
+    persistNow();
+  }));
+
+  /* --- 찾기 바 --- */
+  $('findClose').addEventListener('click', closeFind);
+  $('findNext').addEventListener('click', function () { step(1); });
+  $('findPrev').addEventListener('click', function () { step(-1); });
+  $('replaceOne').addEventListener('click', replaceCurrent);
+  $('replaceAll').addEventListener('click', replaceAllMatches);
+
+  /* --- 줄 번호 이동 대화상자 --- */
+  $('gotoOk').addEventListener('click', function (e) { e.preventDefault(); gotoLine(); });
+  $('gotoCancel').addEventListener('click', function (e) { e.preventDefault(); closeGoto(); editor.focus(); });
+  gotoInput.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); gotoLine(); }
+    else if (e.key === 'Escape') { e.preventDefault(); closeGoto(); editor.focus(); }
+  });
+  gotoDlg.addEventListener('click', function (e) {
+    if (e.target === gotoDlg) { e.preventDefault(); closeGoto(); editor.focus(); }
+  });
+
+  filenameInput.addEventListener('change', function () { setFilename(filenameInput.value); persistSoon(); });
+
+  fileInput.addEventListener('change', function () {
+    var f = fileInput.files && fileInput.files[0];
+    if (f) { loadFile(f); }
+  });
+
+  /* ================= drag & drop ================= */
+
+  var mainEl = $('main');
+  mainEl.addEventListener('dragover', function (e) { e.preventDefault(); });
+  mainEl.addEventListener('drop', function (e) {
+    if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) { return; }
+    e.preventDefault();
+    loadFile(e.dataTransfer.files[0]);
+  });
+
+  /* ================= 오른쪽 플로팅 이동 패드 ================= */
+
+  var floatNav = $('floatNav'),
+      fnBody = $('fnBody'),
+      fnShiftBtn = $('fnShift');
+
+  function saveNavState() {
+    try {
+      localStorage.setItem(NAV_KEY, JSON.stringify({
+        collapsed: navCollapsed,
+        y: Math.round(navYOffset),
+        x: Math.round(navXOffset)
+      }));
+    } catch (err) { /* 용량 초과 등은 무시 */ }
+  }
+
+  // 저장해 둔 (x, y)를 실제 위치에 반영한다.
+  function applyNavPos() {
+    if (!floatNav) { return; }
+    floatNav.style.top = (navTopBase + navYOffset) + 'px';
+    floatNav.style.right = (NAV_RIGHT + navXOffset) + 'px';
+  }
+
+  // 상단 바와 상태바 사이, 그리고 visualViewport(소프트 키보드) 안쪽에 맞춘다.
+  function placeFloatNav() {
+    if (!floatNav) { return; }
+    var vv = window.visualViewport;
+    var vh = vv ? vv.height : window.innerHeight;
+    var vw = vv ? vv.width : window.innerWidth;
+    var vt = vv ? vv.offsetTop : 0;
+    var tb = $('toolbar').getBoundingClientRect();
+    var sb = $('statusbar').getBoundingClientRect();
+    var top = Math.max(vt + 6, tb.bottom + 6);
+    var bottom = Math.min(vt + vh - 6, sb.top - 6);
+    if (bottom - top < 96) { bottom = top + 96; }
+    navTopBase = Math.round(top);
+    var avail = Math.max(96, Math.round(bottom - navTopBase));
+    floatNav.style.maxHeight = avail + 'px';
+    if (fnBody) { fnBody.style.maxHeight = avail + 'px'; }
+    var h = floatNav.offsetHeight || 0;
+    var w = floatNav.offsetWidth || 44;
+    navTopLimit = Math.max(0, Math.round(bottom - navTopBase - h));
+    navXLimit = Math.max(0, Math.round(vw - w - NAV_RIGHT - 6));   // 좌우로 화면 밖으로 나가지 않게
+    navYOffset = Math.max(0, Math.min(Math.round(navYOffset), navTopLimit));
+    navXOffset = Math.max(0, Math.min(Math.round(navXOffset), navXLimit));
+    applyNavPos();
+  }
+
+  // 🧭 이동 메뉴의 Shift 선택 모드와 패드의 ⇧를 한 상태로 묶는다.
+  function setShiftMode(on, silent) {
+    shiftSelectMode = !!on;
+    $('mShiftSel').setAttribute('aria-checked', shiftSelectMode ? 'true' : 'false');
+    if (fnShiftBtn) {
+      fnShiftBtn.setAttribute('aria-pressed', shiftSelectMode ? 'true' : 'false');
+      fnShiftBtn.classList.toggle('on', shiftSelectMode);
+    }
+    if (!silent) {
+      toast(shiftSelectMode
+        ? '⇧ Shift 선택 모드 켬 — 이동이 블록 선택이 됩니다'
+        : '⇧ Shift 선택 모드 끔');
+    }
+  }
+
+  function setNavCollapsed(v, silent) {
+    navCollapsed = !!v;
+    floatNav.classList.toggle('collapsed', navCollapsed);
+    var mi = $('mFloatNav');
+    if (mi) {
+      mi.setAttribute('aria-checked', navCollapsed ? 'false' : 'true');
+      var k = mi.querySelector('.k');
+      if (k) { k.textContent = navCollapsed ? '접힘' : '표시'; }
+    }
+    placeFloatNav();
+    saveNavState();
+    if (!silent) {
+      toast(navCollapsed
+        ? '이동 패드 접힘 — 오른쪽 🧭 버튼을 누르면 펼칩니다'
+        : '이동 패드 펼침');
+    }
+  }
+
+  function navFocusEditor() {
+    if (document.activeElement !== editor) { focusKeepingSelection(); }
+  }
+
+  // ▲▼ : 지금 열을 기억해 두고, 짧은 줄을 지나도 같은 열을 계속 겨냥한다.
+  function navVertical(dir) {
+    var p = activePos();
+    var st = statsAt(p);
+    var goal = (navGoalCol == null) ? st.col : navGoalCol;
+    var total = countLines(editor.value);
+    var nl = Math.max(1, Math.min(total, st.ln + dir));
+    var ls = offsetOfLine(nl);
+    var le = lineEndAt(ls);
+    var target = Math.min(le, ls + Math.max(0, goal - 1));
+    setCaret(target, shiftSelectMode, false);
+    navGoalCol = goal;  // setCaret이 초기화하므로 다시 살려 둔다.
+  }
+
+  function navAction(kind) {
+    if (kind === 'shift') { setShiftMode(!shiftSelectMode); return; }
+    if (kind === 'goto') { openGoto(); return; }
+    navFocusEditor();
+    var p = activePos();
+    if (kind === 'left') { setCaret(p - 1, shiftSelectMode, false); return; }
+    if (kind === 'right') { setCaret(p + 1, shiftSelectMode, false); return; }
+    if (kind === 'up') { navVertical(-1); return; }
+    if (kind === 'down') { navVertical(1); return; }
+    var target;
+    if (kind === 'lineStart') { target = lineStartAt(p); }
+    else if (kind === 'lineEnd') { target = lineEndAt(p); }
+    else if (kind === 'docStart') { target = 0; }
+    else if (kind === 'docEnd') { target = editor.value.length; }
+    else { return; }
+    setCaret(target, shiftSelectMode, kind === 'docStart' || kind === 'docEnd');
+  }
+
+  /* ---------- 롱프레스(1초) → 패드 이동(Move) 모드 ---------- */
+
+  var fnNameEl = document.querySelector('#fnHead .fnName');
+  var navGesture = null;      // 진행 중인 누르기/끌기 (한 번에 하나)
+  var navMoveOn = false;      // 이동 모드 켜짐 여부
+  var navLongPressAt = 0;     // 마지막 롱프레스 시각(뒤따르는 유령 클릭 차단용)
+  var navGestureEndAt = 0;    // 마지막 제스처 종료 시각
+  var navPointerDownAt = 0;   // 마지막 pointerdown 시각(새로 누른 클릭 구분용)
+
+  function setNavMoveMode(on) {
+    navMoveOn = !!on;
+    floatNav.classList.toggle('moving', navMoveOn);
+    if (fnNameEl) {
+      fnNameEl.textContent = navMoveOn ? '이동 중…' : '이동 패드';
+      fnNameEl.classList.toggle('moving', navMoveOn);
+    }
+    if (navMoveOn) {
+      try { if (navigator.vibrate) { navigator.vibrate(15); } } catch (err) {}
+    }
+  }
+
+  function navClampX(v) { return Math.max(0, Math.min(v, navXLimit)); }
+  function navClampY(v) { return Math.max(0, Math.min(v, navTopLimit)); }
+
+  // 누르기 시작. 1초 동안 버티면(손을 떼지 않아도) 이동 모드가 켜지고,
+  // 손을 떼지 않은 채 이어서 끌면 그대로 따라 움직인다.
+  function startNavGesture(e, source, tap) {
+    if (navGesture) { return; }
+    if (e.pointerType === 'mouse' && e.button !== 0) { return; }
+    try { floatNav.setPointerCapture(e.pointerId); } catch (err) {}
+    navGesture = {
+      id: e.pointerId, source: source, tap: tap || null,
+      x0: e.clientX, y0: e.clientY,
+      lx: e.clientX, ly: e.clientY,
+      ox: navXOffset, oy: navYOffset,
+      moved: false, cancelled: false, timer: 0
+    };
+    navGesture.timer = setTimeout(function () {
+      if (!navGesture) { return; }
+      // 1초를 버티는 동안 흔들린 만큼은 기준점을 옮겨 두어, 끌기 시작이 튀지 않게 한다.
+      navGesture.ox = navXOffset;
+      navGesture.oy = navYOffset;
+      navGesture.x0 = navGesture.lx;
+      navGesture.y0 = navGesture.ly;
+      navLongPressAt = Date.now();
+      setNavMoveMode(true);
+    }, NAV_HOLD_MS);
+  }
+
+  function finishNavGesture(e, cancelled) {
+    if (!navGesture || (e && typeof e.pointerId === 'number' && e.pointerId !== navGesture.id)) { return; }
+    var g = navGesture;
+    navGesture = null;
+    clearTimeout(g.timer);
+    navGestureEndAt = Date.now();
+    if (navMoveOn) {
+      setNavMoveMode(false);
+      if (g.moved) { saveNavState(); }   // 손을 떼면 위치를 기억
+      navLongPressAt = Date.now();
+    } else if (!cancelled && !g.cancelled && g.tap) {
+      g.tap();                            // 짧은 탭이면 원래 버튼 동작
+    }
+  }
+
+  floatNav.addEventListener('pointermove', function (e) {
+    if (!navGesture || e.pointerId !== navGesture.id) { return; }
+    navGesture.lx = e.clientX;
+    navGesture.ly = e.clientY;
+    var dx = e.clientX - navGesture.x0;
+    var dy = e.clientY - navGesture.y0;
+    if (!navMoveOn) {
+      var dist = Math.max(Math.abs(dx), Math.abs(dy));
+      if (navGesture.source === 'head' && dist > 6) {
+        clearTimeout(navGesture.timer);   // 머리(⣿)는 잡자마자 바로 끌 수 있다
+        setNavMoveMode(true);
+      } else if (dist > NAV_DRAG_TOL) {
+        clearTimeout(navGesture.timer);   // 그 이상 흔들리면 롱프레스 취소(탭도 아님)
+        navGesture.cancelled = true;
+        return;
+      } else {
+        return;                           // 1초를 기다리는 동안의 미세 흔들림은 무시
+      }
+    }
+    e.preventDefault();
+    navGesture.moved = true;
+    navXOffset = navClampX(navGesture.ox - dx);   // 손가락 오른쪽 = 패드 오른쪽
+    navYOffset = navClampY(navGesture.oy + dy);
+    applyNavPos();
+  });
+
+  floatNav.addEventListener('pointerup', function (e) { finishNavGesture(e, false); });
+  floatNav.addEventListener('pointercancel', function (e) { finishNavGesture(e, true); });
+  floatNav.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  window.addEventListener('pointerup', function (e) { finishNavGesture(e, false); });
+  window.addEventListener('pointercancel', function (e) { finishNavGesture(e, true); });
+
+  // 탭 직후 패드 모양이 바뀌면(예: 🧭 펼치기) 그 자리에 새로 생긴 버튼으로
+  // 클릭이 튀어 들어간다. 같은 누르기에서 나온 클릭이면 제스처가 이미 처리했으므로 무시한다.
+  document.addEventListener('pointerdown', function () { navPointerDownAt = Date.now(); }, true);
+  document.addEventListener('click', function (e) {
+    if (!floatNav || !e.target || !floatNav.contains(e.target)) { return; }
+    if (navPointerDownAt > navGestureEndAt) { return; }          // 새로 누른 클릭은 그대로
+    if (Date.now() - navGestureEndAt > 600) { return; }
+    e.preventDefault();
+    e.stopPropagation();
+  }, true);
+
+  // 누르면 바로 한 번, 꾹 누르면 380ms 뒤부터 85ms 간격으로 계속 이동한다.
+  // 나머지 버튼은 짧은 탭이면 손 뗄 때 원래 동작, 1초 이상이면 패드 이동 모드로 넘긴다.
+  function bindNavButton(btn) {
+    var kind = btn.getAttribute('data-nav');
+    var repeatable = (kind === 'up' || kind === 'down' || kind === 'left' || kind === 'right');
+    var holdTimer = 0, repeatTimer = 0, lastPointer = 0;
+
+    function stopHold() {
+      clearTimeout(holdTimer); holdTimer = 0;
+      clearInterval(repeatTimer); repeatTimer = 0;
+    }
+
+    btn.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) { return; }
+      e.preventDefault();
+      lastPointer = Date.now();
+      if (repeatable) {
+        // 방향키 : 꾹 누르면 커서 연속 이동. 패드 이동 모드로는 가지 않는다.
+        navAction(kind);
+        try { btn.setPointerCapture(e.pointerId); } catch (err) {}
+        stopHold();
+        holdTimer = setTimeout(function () {
+          repeatTimer = setInterval(function () { navAction(kind); }, 85);
+        }, 380);
+        return;
+      }
+      startNavGesture(e, 'button', function () { navAction(kind); });
+    });
+
+    btn.addEventListener('pointerup', stopHold);
+    btn.addEventListener('pointercancel', stopHold);
+    btn.addEventListener('lostpointercapture', stopHold);
+    window.addEventListener('pointerup', stopHold);  // 캡처가 풀려도 반복이 남지 않게
+    window.addEventListener('pointercancel', stopHold);
+
+    btn.addEventListener('click', function (e) {
+      e.preventDefault();
+      if (Date.now() - lastPointer < 900) { return; }        // 포인터로 이미 처리됨
+      if (Date.now() - navGestureEndAt < 900) { return; }    // 이동 모드였던 제스처
+      if (Date.now() - navLongPressAt < 900) { return; }
+      navAction(kind);                                       // 키보드·보조기술로 누른 경우
+    });
+    btn.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+    noFocusSteal(btn);
+  }
+
+  var fnButtons = document.querySelectorAll('#fnGrid button');
+  for (var fbi = 0; fbi < fnButtons.length; fbi++) { bindNavButton(fnButtons[fbi]); }
+
+  // 접힌 🧭 : 짧게 탭하면 펼치고, 1초 이상 누른 뒤 끌면 그대로 이동한다.
+  $('fnOpen').addEventListener('pointerdown', function (e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) { return; }
+    e.preventDefault();
+    startNavGesture(e, 'open', function () { setNavCollapsed(false); });
+  });
+  $('fnOpen').addEventListener('click', function (e) {
+    e.preventDefault();
+    if (Date.now() - navGestureEndAt < 900) { return; }
+    if (Date.now() - navLongPressAt < 900) { return; }
+    setNavCollapsed(false);
+  });
+  $('fnCollapse').addEventListener('click', function (e) { e.preventDefault(); setNavCollapsed(true); });
+  $('mFloatNav').addEventListener('click', function (e) {
+    e.preventDefault();
+    setNavCollapsed(!navCollapsed);
+  });
+  noFocusSteal($('fnOpen'));
+  noFocusSteal($('fnCollapse'));
+
+  // 패드 머리(⣿) : 바로 끌어도 되고, 1초 이상 누른 뒤 끌어도 이동한다.
+  (function () {
+    var head = $('fnHead');
+    if (!head) { return; }
+    head.addEventListener('pointerdown', function (e) {
+      if (e.target && e.target.closest && e.target.closest('button')) { return; }
+      e.preventDefault();
+      startNavGesture(e, 'head', null);
+      head.classList.add('dragging');
+    });
+    function endHead() { head.classList.remove('dragging'); }
+    head.addEventListener('pointerup', endHead);
+    head.addEventListener('pointercancel', endHead);
+    window.addEventListener('pointerup', endHead);
+    window.addEventListener('pointercancel', endHead);
+  })();
+
+  // 펼친 패드의 빈 테두리/배경을 1초 이상 누른 뒤 끌어도 이동한다.
+  (function () {
+    if (!fnBody) { return; }
+    fnBody.addEventListener('pointerdown', function (e) {
+      if (e.target && e.target.closest && (e.target.closest('button') || e.target.closest('#fnHead'))) { return; }
+      e.preventDefault();
+      startNavGesture(e, 'pad', null);
+    });
+  })();
+
+  /* ================= viewport (soft keyboard) ================= */
+
+  function syncViewport() {
+    var vv = window.visualViewport;
+    var h = vv ? vv.height : window.innerHeight;
+    var t = vv ? vv.offsetTop : 0;
+    var root = document.documentElement;
+    if (h > 0) { root.style.setProperty('--app-h', Math.round(h) + 'px'); }
+    root.style.setProperty('--app-top', Math.max(0, Math.round(t)) + 'px');
+    if (openMenuEl && openMenuBtn) { placeMenu(openMenuEl, openMenuBtn); }
+    placeFloatNav();
+  }
+
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncViewport);
+    window.visualViewport.addEventListener('scroll', syncViewport);
+  }
+  window.addEventListener('resize', function () {
+    syncViewport();
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(function () { renderGutter(true); syncGutterScroll(); }, 200);
+  });
+  window.addEventListener('orientationchange', function () {
+    setTimeout(function () { syncViewport(); renderGutter(true); }, 350);
+  });
+  window.addEventListener('pagehide', persistNow);
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden') { persistNow(); }
+  });
+
+  /* ================= boot ================= */
+
+  function boot() {
+    var data = null;
+    try { data = JSON.parse(localStorage.getItem(LS_KEY) || 'null'); } catch (err) { data = null; }
+
+    if (data && typeof data.text === 'string') {
+      editor.value = data.text;
+      setFilename((typeof data.name === 'string' && data.name) ? data.name : 'untitled.txt');
+      fontSize = (typeof data.fs === 'number') ? Math.min(28, Math.max(12, data.fs)) : 16;
+      wrapOn = data.wrap !== false;
+      gutterOn = data.gutter !== false;
+      theme = (data.theme === 'dark') ? 'dark' : 'light';
+    } else {
+      editor.value = WELCOME;
+      setFilename('welcome.txt');
+      theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    }
+
+    try {
+      var navData = JSON.parse(localStorage.getItem(NAV_KEY) || 'null');
+      if (navData) {
+        navCollapsed = !!navData.collapsed;
+        navYOffset = (typeof navData.y === 'number') ? navData.y : 0;
+        navXOffset = (typeof navData.x === 'number') ? navData.x : 0;
+      }
+    } catch (err) { navCollapsed = false; navYOffset = 0; navXOffset = 0; }
+
+    applyTheme();
+    applyWrap();
+    syncMenuChecks();
+    syncViewport();
+    applyMetrics();
+    setShiftMode(shiftSelectMode, true);
+    setNavCollapsed(navCollapsed, true);
+
+    var len = editor.value.length;
+    var s = (data && typeof data.s === 'number') ? data.s : 0;
+    var e = (data && typeof data.e === 'number') ? data.e : s;
+    editor.setSelectionRange(Math.min(s, len), Math.min(e, len));
+
+    resetHistory();
+    updateStatus();
+    syncGutterScroll();
+
+    requestAnimationFrame(function () {
+      renderGutter(true);
+      updateStatus();
+      syncGutterScroll();
+      placeFloatNav();
+    });
+  }
+
+  /* ================= 안드로이드 껍데기(APK) 연동 =================
+     다른 앱에서 "공유"·"다른 앱으로 열기" 로 들어온 파일을 에디터에 바로 연다.
+     지금 쓰던 내용은 실행취소(Ctrl+Z)로 되돌릴 수 있게 히스토리에 남겨 둔다. */
+
+  function openExternalFile(name, content) {
+    var nm = (typeof name === 'string' && name.trim()) ? name.trim() : 'shared.txt';
+    var text = (content == null) ? '' : String(content);
+    if (/\r/.test(text)) { text = text.replace(/\r\n/g, '\n').replace(/\r/g, '\n'); }
+    var hadContent = editor.value !== '' && editor.value !== WELCOME;
+
+    pushHistory();                 // 이전 내용은 undoStack 에 남는다
+    editor.value = text;
+    setFilename(nm);
+    editor.setSelectionRange(0, 0);
+    editor.scrollTop = 0;
+    prevState = state();
+    lastEditAt = 0;
+    redoStack.length = 0;
+    closeMenus();
+    if (!findBar.hidden) { closeFind(); }
+    renderGutter(true);
+    updateStatus();
+    syncGutterScroll();
+    persistNow();
+    toast(hadContent ? ('열었습니다: ' + nm + ' · 이전 내용은 Ctrl+Z') : ('열었습니다: ' + nm));
+    return true;
+  }
+
+  window.__openExternalFile = function (name, content) {
+    try { return openExternalFile(name, content); }
+    catch (err) { return false; }
+  };
+
+  // 안드로이드 뒤로가기: 열려 있는 모달·메뉴·찾기 바를 먼저 닫는다.
+  // 닫을 것이 없으면 false 를 돌려주어 앱을 종료하게 한다.
+  window.__handleBack = function () {
+    try {
+      if (!gotoDlg.hidden) { closeGoto(); return true; }
+      if (openMenuEl) { closeMenus(); return true; }
+      if (!findBar.hidden) { closeFind(); return true; }
+      return false;
+    } catch (err) { return false; }
+  };
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
+</body>
+</html>

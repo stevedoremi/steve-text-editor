@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">스티브 에디터</string>
+    <string name="open_with_label">스티브 에디터로 열기</string>
+    <string name="share_label">스티브 에디터로 편집</string>
+    <string name="pick_file">텍스트 파일 열기</string>
+</resources>

@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:hardwareAccelerated="true"
+        android:icon="@drawable/ic_launcher"
+        android:label="@string/app_name"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.SteveEditor">
+
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|fontScale|locale|layoutDirection"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:windowSoftInputMode="adjustResize">
+
+            <!-- 1) 런처 아이콘 -->
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- 2) 다른 앱으로 열기 — content:// 텍스트 계열 -->
+            <intent-filter android:label="@string/open_with_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" android:mimeType="text/*" />
+                <data android:scheme="content" android:mimeType="application/json" />
+                <data android:scheme="content" android:mimeType="application/javascript" />
+                <data android:scheme="content" android:mimeType="application/xml" />
+                <data android:scheme="content" android:mimeType="application/xhtml+xml" />
+                <data android:scheme="content" android:mimeType="application/x-yaml" />
+            </intent-filter>
+
+            <!-- 3) 다른 앱으로 열기 — file:// 텍스트 계열 -->
+            <intent-filter android:label="@string/open_with_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="file" android:mimeType="text/*" />
+                <data android:scheme="file" android:mimeType="application/json" />
+                <data android:scheme="file" android:mimeType="application/javascript" />
+                <data android:scheme="file" android:mimeType="application/xml" />
+            </intent-filter>
+
+            <!-- 4) 확장자로 알아보기 — MIME 을 text/plain 이나 */* 로 보내는 파일 관리자 대응 -->
+            <intent-filter android:label="@string/open_with_label">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".txt" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".md" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".markdown" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".json" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".js" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".xml" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".html" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".htm" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".csv" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".tsv" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".log" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".css" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".yml" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".yaml" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".ini" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".conf" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".kt" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".java" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".py" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".sh" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".sql" />
+                <data android:scheme="content" android:host="*" android:mimeType="*/*" android:pathSuffix=".properties" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".txt" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".md" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".json" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".js" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".xml" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".html" />
+                <data android:scheme="file" android:host="*" android:mimeType="*/*" android:pathSuffix=".csv" />
+            </intent-filter>
+
+            <!-- 5) 그래도 MIME 을 못 정하는 파일(application/octet-stream · */*) 대응 — 다른 앱 뒤 순서 -->
+            <intent-filter android:label="@string/open_with_label" android:priority="-1">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" android:mimeType="*/*" />
+                <data android:scheme="file" android:mimeType="*/*" />
+            </intent-filter>
+
+            <!-- 6) 공유하기 — EXTRA_TEXT 문자열 -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- 7) 공유하기 — EXTRA_STREAM 파일(텍스트 계열) -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/xml" />
+                <data android:mimeType="application/javascript" />
+            </intent-filter>
+
+            <!-- 8) 여러 개 공유 — 첫 번째 파일만 연다 -->
+            <intent-filter android:label="@string/share_label">
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/*" />
+            </intent-filter>
+        </activity>
+    </application>
+
+</manifest>
